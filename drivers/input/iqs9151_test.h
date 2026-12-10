@@ -52,6 +52,8 @@ uint8_t iqs9151_test_prev_finger_count(const void *ctx);
 bool iqs9151_test_cursor_inertia_active(const void *ctx);
 bool iqs9151_test_scroll_inertia_active(const void *ctx);
 void iqs9151_test_force_pinch_session(void *ctx, bool active);
+/* A wide pad: Y is the narrow side. */
+void iqs9151_test_set_narrow_is_y(void *ctx, bool narrow_is_y);
 #endif
 
 #endif /* ZEPHYR_DRIVERS_INPUT_IQS9151_TEST_H_ */

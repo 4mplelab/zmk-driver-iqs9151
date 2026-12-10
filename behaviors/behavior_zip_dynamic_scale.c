@@ -13,34 +13,32 @@ static int behavior_zip_dynamic_scale_binding_pressed(struct zmk_behavior_bindin
 
     uint8_t group = (uint8_t)binding->param1;
 
+    const bool xy = group == ZDS_XY || group == ZDS_ALL;
+    const bool sc = group == ZDS_SC || group == ZDS_ALL;
+
     switch (binding->param2) {
     case ZDS_INC:
-        if (group == ZDS_ALL) {
-            ret = zmk_zip_dynamic_scaler_step(ZDS_XY, 1);
-            if (ret >= 0) {
-                ret = zmk_zip_dynamic_scaler_step(ZDS_SC, 1);
-            }
-        } else {
-            ret = zmk_zip_dynamic_scaler_step(group, 1);
+    case ZDS_DEC: {
+        const int delta = binding->param2 == ZDS_INC ? 1 : -1;
+        if (xy) {
+            ret = zmk_zip_dynamic_scaler_step_xy(delta);
+        }
+        if (sc && ret >= 0) {
+            ret = zmk_zip_dynamic_scaler_step(ZDS_SC, delta);
+        }
+        if (!xy && !sc) {
+            ret = zmk_zip_dynamic_scaler_step(group, delta);
         }
         break;
-    case ZDS_DEC:
-        if (group == ZDS_ALL) {
-            ret = zmk_zip_dynamic_scaler_step(ZDS_XY, -1);
-            if (ret >= 0) {
-                ret = zmk_zip_dynamic_scaler_step(ZDS_SC, -1);
-            }
-        } else {
-            ret = zmk_zip_dynamic_scaler_step(group, -1);
-        }
-        break;
+    }
     case ZDS_RST:
-        if (group == ZDS_ALL) {
-            ret = zmk_zip_dynamic_scaler_reset(ZDS_XY);
-            if (ret >= 0) {
-                ret = zmk_zip_dynamic_scaler_reset(ZDS_SC);
-            }
-        } else {
+        if (xy) {
+            ret = zmk_zip_dynamic_scaler_reset_xy();
+        }
+        if (sc && ret >= 0) {
+            ret = zmk_zip_dynamic_scaler_reset(ZDS_SC);
+        }
+        if (!xy && !sc) {
             ret = zmk_zip_dynamic_scaler_reset(group);
         }
         break;

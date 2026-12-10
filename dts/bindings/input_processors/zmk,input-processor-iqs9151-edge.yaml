@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: MIT
+
+description: |
+  Turns IQS9151 edge gestures (IQS9151_EDGE_KEY_* key events from the
+  driver) into scrolling or behaviors. Put one instance in each trackpad
+  listener on the central. While a mouse button is held on any of those
+  listeners, edge gestures stay cursor moves.
+
+compatible: "zmk,input-processor-iqs9151-edge"
+
+include: ip_zero_param.yaml
+
+properties:
+  source:
+    type: int
+    default: 0
+    description: |
+      Split source of the trackpad this listener reads: 0 for the central,
+      N for peripheral N. Runtime settings address the edges by it.
+
+child-binding:
+  description: Default action of one edge.
+  properties:
+    edge:
+      type: int
+      required: true
+      description: |
+        IQS9151_EDGE_ZONE_* from <dt-bindings/zmk/iqs9151_edge.h>.
+        IQS9151_EDGE_ZONE_CIRCLE is circular scrolling: its turning acts like a
+        slide along a side edge, in degrees (amount 30 is a step every 30
+        degrees), clockwise down. IQS9151_EDGE_ZONE_PINCH is a two-finger
+        pinch with the driver's pinch_mode ACTION: the change in the fingers'
+        distance, spreading up.
+    action:
+      type: int
+      required: true
+      description: IQS9151_EDGE_ACTION_* from <dt-bindings/zmk/iqs9151_edge.h>.
+    bindings:
+      type: phandle-array
+      description: |
+        For STEP and ONCE: the binding for sliding up or right, then the
+        binding for sliding down or left.
+    amount:
+      type: int
+      default: 100
+      description: Movement per scroll step or STEP step, in coordinate units.
+    swipe-bindings:
+      type: phandle-array
+      specifier-space: binding
+      description: |
+        The binding to run once when a touch swipes inward from this edge.
+        The edge must have swipe on in the driver
+        (CONFIG_INPUT_IQS9151_EDGE_<EDGE>_SWIPE or the runtime edge config).
+    reverse:
+      type: boolean
+      description: Swap the two directions.
+    inertia:
+      type: boolean
+      description: |
+        For SCROLL_V and SCROLL_H: keep scrolling after the finger lifts and
+        slow down, like two-finger scroll inertia.

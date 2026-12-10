@@ -31,7 +31,6 @@ choice INPUT_IQS9151_ROTATE
     default INPUT_IQS9151_ROTATE_0
     help
       Rotate the trackpad coordinate system (0/90/180/270).
-      Currently not applied by the driver.
 
 config INPUT_IQS9151_ROTATE_0
     bool "0"
@@ -47,14 +46,21 @@ config INPUT_IQS9151_ROTATE_270
 endchoice
 
 config INPUT_IQS9151_RESOLUTION_X
-    int "IQS9151 X resolution"
+    int "IQS9151 X resolution (0 = from the pad's shape)"
     range 0 4095
-    default 2457
+    default 0
     help
-      X Resolution (0x11E6).
+      X Resolution (0x11E6). Make X and Y the same number of coordinate
+      units per millimetre, or the cursor speed, edge zones and the
+      along/across decision of edge gestures lean to one axis.
+      0 derives it: with rx-channels/tx-channels it is
+      INPUT_IQS9151_RESOLUTION_Y x (Rx count) / (Tx count), assuming a
+      roughly square electrode pitch; without them it is 2457, the value
+      for the built-in pad. Set the exact value when the pitch is not
+      square (for example 4 Rx x 3.0 mm and 10 Tx x 3.2 mm with Y 3072:
+      3072 x 12 / 32 = 1152).
       Limited to 0-4095 to match the practical 12-bit trackpad
       coordinate scale used by the device configuration.
-      Currently not applied by the driver.
 
 config INPUT_IQS9151_RESOLUTION_Y
     int "IQS9151 Y resolution"
@@ -64,16 +70,250 @@ config INPUT_IQS9151_RESOLUTION_Y
       Y Resolution (0x11E8).
       Limited to 0-4095 to match the practical 12-bit trackpad
       coordinate scale used by the device configuration.
-      Currently not applied by the driver.
+
+config INPUT_IQS9151_X_TRIM
+    int "IQS9151 X trim"
+    range 0 255
+    default 20
+    help
+      X Trim Value (0x11F2). A finger seldom reaches the very edges of the
+      pad, so the device trims this much from both ends of X and stretches
+      the rest over 0..X resolution. One value covers both ends, so when the
+      two ends fall short by different amounts, trim for the end that falls
+      short less and set INPUT_IQS9151_EDGE_MIN_X/MAX_X for the other.
+      Trimming too much pins the coordinate at 0 or the resolution in a
+      strip before the edge, where moving the finger no longer changes it.
+
+config INPUT_IQS9151_Y_TRIM
+    int "IQS9151 Y trim"
+    range 0 255
+    default 20
+    help
+      Y Trim Value (0x11F3). See INPUT_IQS9151_X_TRIM.
+
+config INPUT_IQS9151_CIRCLE_SCROLL
+    bool "Circular scrolling with one finger"
+    help
+      Drawing circles with one finger scrolls, or runs the circle action of
+      zmk,input-processor-iqs9151-edge (IQS9151_EDGE_ZONE_CIRCLE). The
+      touch moves the cursor until its path has turned
+      INPUT_IQS9151_CIRCLE_START_DEG in one direction; then the cursor stops
+      and IQS9151_EDGE_KEY_CIRCLE is held with the turning reported as
+      REL_Y degrees (positive clockwise) until the finger lifts. Needs the
+      edge processor on the listener.
+
+config INPUT_IQS9151_CIRCLE_START_DEG
+    int "Turning before circles start scrolling (degrees)"
+    depends on INPUT_IQS9151_CIRCLE_SCROLL
+    range 90 1080
+    default 300
+    help
+      On LisM Pro, everyday cursor moves turned at most 217 degrees and a
+      circle drawn to scroll at least 362.
+
+config INPUT_IQS9151_CIRCLE_ROUNDNESS
+    int "Roundness a circle's path needs (percent)"
+    depends on INPUT_IQS9151_CIRCLE_SCROLL
+    range 0 100
+    default 40
+    help
+      4 pi area / length^2 of the path while it turns, as a percent: 100 for
+      a circle, about 45 for a 5:1 ellipse. Below this the touch stays a
+      cursor move, so moving up and back down is not a circle. 0 turns the
+      check off.
+
+config INPUT_IQS9151_CIRCLE_MAX_MS
+    int "Time to turn before circles start scrolling (ms)"
+    depends on INPUT_IQS9151_CIRCLE_SCROLL
+    range 0 3000
+    default 1000
+    help
+      The CIRCLE_START_DEG turn must be made within this time, so a slow
+      curve of the cursor is not a circle. A slower turn counts again from
+      where it is. 0 is no limit.
+
+config INPUT_IQS9151_CIRCLE_SAMPLE_DISTANCE
+    int "Movement between heading samples (coordinate units)"
+    depends on INPUT_IQS9151_CIRCLE_SCROLL
+    range 5 500
+    default 30
+    help
+      The path's heading is taken every this much movement, so sensor
+      jitter does not count as turning.
+
+config INPUT_IQS9151_EDGE_DIAGNOSTICS
+    bool "Log candidate one-finger edge gestures"
+    default n
+    help
+      Log the touch-down position, provisional edge zone, and the first
+      movement along that edge. This is diagnostic only and does not change
+      cursor, tap, or scroll output.
+
+config INPUT_IQS9151_EDGE_DIAGNOSTICS_SAMPLE_MS
+    int "Interval between logged one-finger samples (ms)"
+    depends on INPUT_IQS9151_EDGE_DIAGNOSTICS
+    range 0 1000
+    default 50
+    help
+      Minimum time between "edge sample" log lines. Set 0 to log every
+      frame, so the edge gesture viewer can measure speed and rotation from
+      the log timestamps.
+
+config INPUT_IQS9151_EDGE_GESTURES
+    bool "Report one-finger edge gestures"
+    default n
+    help
+      A touch that starts on an enabled edge holds the cursor until it
+      slides along the edge. Then the driver presses that edge's key
+      (IQS9151_EDGE_KEY_* in <dt-bindings/zmk/iqs9151_edge.h>) and keeps
+      reporting the movement as REL_X/REL_Y until the finger lifts. A
+      touch that moves across the edge first is reported as normal cursor
+      movement. Zones can change at runtime (zmk/iqs9151_edge_config.h).
+
+config INPUT_IQS9151_EDGE_ZONE_PERCENT
+    int "Edge zone width (percent)"
+    depends on INPUT_IQS9151_EDGE_DIAGNOSTICS || INPUT_IQS9151_EDGE_GESTURES
+    range 1 50
+    default 12
+    help
+      Default for INPUT_IQS9151_EDGE_ZONE_PERCENT_SIDES and
+      INPUT_IQS9151_EDGE_ZONE_PERCENT_ENDS.
+
+config INPUT_IQS9151_EDGE_ZONE_PERCENT_SIDES
+    int "Left/right edge zone width (percent of the pad's width)"
+    depends on INPUT_IQS9151_EDGE_DIAGNOSTICS || INPUT_IQS9151_EDGE_GESTURES
+    range 1 50
+    default INPUT_IQS9151_EDGE_ZONE_PERCENT
+    help
+      Width of the left and right edge zones relative to the pad's width.
+      On a long, narrow pad the same percentage is a much thinner strip on
+      the sides than on the ends, so set the two separately. Calibrate with
+      logs from the assembled board.
+
+config INPUT_IQS9151_EDGE_ZONE_PERCENT_ENDS
+    int "Top/bottom edge zone width (percent of the pad's height)"
+    depends on INPUT_IQS9151_EDGE_DIAGNOSTICS || INPUT_IQS9151_EDGE_GESTURES
+    range 1 50
+    default INPUT_IQS9151_EDGE_ZONE_PERCENT
+    help
+      Width of the top and bottom edge zones relative to the pad's height.
+
+config INPUT_IQS9151_EDGE_MIN_X
+    int "Smallest X a finger reaches (edge zones)"
+    depends on INPUT_IQS9151_EDGE_DIAGNOSTICS || INPUT_IQS9151_EDGE_GESTURES
+    range 0 4095
+    default 0
+    help
+      Edge zones are measured from the coordinate range a finger actually
+      reaches, which can be narrower than the resolution and uneven between
+      the two sides. Trace the pad's outline with the edge diagnostics on and
+      use the smallest and largest logged coordinates. Positions beyond these
+      bounds count as on the bound.
+
+config INPUT_IQS9151_EDGE_MAX_X
+    int "Largest X a finger reaches (edge zones, 0 = the X resolution)"
+    depends on INPUT_IQS9151_EDGE_DIAGNOSTICS || INPUT_IQS9151_EDGE_GESTURES
+    range 0 4095
+    default 0
+    help
+      See INPUT_IQS9151_EDGE_MIN_X. Must be larger than it.
+
+config INPUT_IQS9151_EDGE_MIN_Y
+    int "Smallest Y a finger reaches (edge zones)"
+    depends on INPUT_IQS9151_EDGE_DIAGNOSTICS || INPUT_IQS9151_EDGE_GESTURES
+    range 0 4095
+    default 0
+    help
+      See INPUT_IQS9151_EDGE_MIN_X.
+
+config INPUT_IQS9151_EDGE_MAX_Y
+    int "Largest Y a finger reaches (edge zones, 0 = the Y resolution)"
+    depends on INPUT_IQS9151_EDGE_DIAGNOSTICS || INPUT_IQS9151_EDGE_GESTURES
+    range 0 4095
+    default 0
+    help
+      See INPUT_IQS9151_EDGE_MIN_X. Must be larger than INPUT_IQS9151_EDGE_MIN_Y.
+
+config INPUT_IQS9151_EDGE_START_MOVE
+    int "Edge movement threshold (coordinate units)"
+    depends on INPUT_IQS9151_EDGE_DIAGNOSTICS || INPUT_IQS9151_EDGE_GESTURES
+    range 1 4095
+    default 80
+    help
+      Default for INPUT_IQS9151_EDGE_START_MOVE_SIDES and
+      INPUT_IQS9151_EDGE_START_MOVE_ENDS.
+
+config INPUT_IQS9151_EDGE_START_MOVE_SIDES
+    int "Left/right edge movement threshold (Y coordinate units)"
+    depends on INPUT_IQS9151_EDGE_DIAGNOSTICS || INPUT_IQS9151_EDGE_GESTURES
+    range 1 4095
+    default INPUT_IQS9151_EDGE_START_MOVE
+    help
+      Slide along the left or right edge (in Y) required before the gesture
+      starts (or, with only diagnostics, before recognition is logged). It
+      is also how far a touch on the top or bottom edge must move across it
+      (in Y) to become a normal pointer move. X and Y usually have different
+      units per millimetre, so set this and the X amount separately.
+
+config INPUT_IQS9151_EDGE_START_MOVE_ENDS
+    int "Top/bottom edge movement threshold (X coordinate units)"
+    depends on INPUT_IQS9151_EDGE_DIAGNOSTICS || INPUT_IQS9151_EDGE_GESTURES
+    range 1 4095
+    default INPUT_IQS9151_EDGE_START_MOVE
+    help
+      Slide along the top or bottom edge (in X) required before the gesture
+      starts, and how far a touch on the left or right edge must move across
+      it (in X) to become a normal pointer move.
+
+if INPUT_IQS9151_EDGE_GESTURES
+
+config INPUT_IQS9151_EDGE_LEFT_ENABLE
+    bool "Left edge gestures"
+    default y
+
+config INPUT_IQS9151_EDGE_RIGHT_ENABLE
+    bool "Right edge gestures"
+    default y
+
+config INPUT_IQS9151_EDGE_TOP_ENABLE
+    bool "Top edge gestures"
+    default y
+
+config INPUT_IQS9151_EDGE_BOTTOM_ENABLE
+    bool "Bottom edge gestures"
+    default y
+
+config INPUT_IQS9151_EDGE_SWIPE_DISTANCE
+    int "Inward edge swipe distance (coordinate units)"
+    range 1 4095
+    default 300
+    help
+      How far a touch that starts on a swipe edge must move inward before
+      the swipe key (IQS9151_EDGE_KEY_SWIPE_*) is sent, once per touch. On a
+      swipe edge every inward move is a swipe, so the cursor never starts
+      from it.
+
+config INPUT_IQS9151_EDGE_LEFT_SWIPE
+    bool "Left edge inward swipe"
+
+config INPUT_IQS9151_EDGE_RIGHT_SWIPE
+    bool "Right edge inward swipe"
+
+config INPUT_IQS9151_EDGE_TOP_SWIPE
+    bool "Top edge inward swipe"
+
+config INPUT_IQS9151_EDGE_BOTTOM_SWIPE
+    bool "Bottom edge inward swipe"
+
+endif
 
 config INPUT_IQS9151_ATI_TARGETCOUNT
     int "IQS9151 ATI target count"
     range 0 1000
     default 400
     help
-      Trackpad ATI Target (0x119A).
+      Trackpad ATI Target (0x1196).
       Limited to 0-1000 to avoid unstable behavior.
-      Currently not applied by the driver.
 
 config INPUT_IQS9151_DYNAMIC_FILTER_BOTTOM_SPEED
     int "IQS9151 dynamic filter bottom speed"
@@ -83,7 +323,6 @@ config INPUT_IQS9151_DYNAMIC_FILTER_BOTTOM_SPEED
       XY Dynamic Filter Bottom Speed (0x11EA).
       Limited to 0-2047 to stay within the documented trackpad count
       upper-limit scale.
-      Currently not applied by the driver.
 
 config INPUT_IQS9151_DYNAMIC_FILTER_TOP_SPEED
     int "IQS9151 dynamic filter top speed"
@@ -93,7 +332,6 @@ config INPUT_IQS9151_DYNAMIC_FILTER_TOP_SPEED
       XY Dynamic Filter Top Speed (0x11EC).
       Limited to 0-2047 to stay within the documented trackpad count
       upper-limit scale.
-      Currently not applied by the driver.
 
 config INPUT_IQS9151_DYNAMIC_FILTER_BOTTOM_BETA
     int "IQS9151 dynamic filter bottom beta"
@@ -101,7 +339,55 @@ config INPUT_IQS9151_DYNAMIC_FILTER_BOTTOM_BETA
     default 20
     help
       XY Dynamic Filter Bottom Beta (0x11EE).
-      Currently not applied by the driver.
+
+config INPUT_IQS9151_DYNAMIC_FILTER_STATIC_BETA
+    int "IQS9151 dynamic filter static beta"
+    range 0 255
+    default 20
+    help
+      XY Dynamic Filter Static Beta (0x11EF).
+
+config INPUT_IQS9151_TOUCH_SET_THRESHOLD
+    int "IQS9151 trackpad touch set threshold"
+    range 0 255
+    default 30
+    help
+      Touch set threshold multiplier (0x11CC). Tune on hardware.
+
+config INPUT_IQS9151_TOUCH_CLEAR_THRESHOLD
+    int "IQS9151 trackpad touch clear threshold"
+    range 0 255
+    default 26
+    help
+      Touch clear threshold multiplier (0x11CD). Tune on hardware.
+
+config INPUT_IQS9151_ALP_THRESHOLD
+    int "IQS9151 low-power detection threshold"
+    range 0 255
+    default 8
+    help
+      ALP threshold (0x11CE). Tune on hardware.
+
+config INPUT_IQS9151_TAP_DISTANCE
+    int "IQS9151 on-chip tap distance"
+    range 0 65535
+    default 50
+    help
+      On-chip tap distance (0x11FE), in coordinate units.
+
+config INPUT_IQS9151_SWIPE_X_DISTANCE
+    int "IQS9151 on-chip swipe X distance"
+    range 0 65535
+    default 300
+    help
+      On-chip swipe X distance (0x1204), in coordinate units.
+
+config INPUT_IQS9151_SWIPE_Y_DISTANCE
+    int "IQS9151 on-chip swipe Y distance"
+    range 0 65535
+    default 150
+    help
+      On-chip swipe Y distance (0x1206), in coordinate units.
 
 config INPUT_IQS9151_1F_TAP_ENABLE
     bool "IQS9151 single-finger tap enable"
@@ -138,6 +424,30 @@ config INPUT_IQS9151_1F_TAPDRAG_GAP_MAX_MS
     help
       Maximum time to keep BTN0 pressed after a 1F tap while waiting
       for a second touch (driver-side).
+
+config INPUT_IQS9151_LIFT_DELAY_MS
+    int "Delay one-finger movement to drop the slide while lifting (ms)"
+    range 0 60
+    default 33
+    help
+      As a finger lifts, its contact shrinks toward the fingertip and the
+      reported position slides that way, nudging the cursor just before
+      release. One-finger movement is sent this many milliseconds late, and
+      what has not been sent when the finger lifts is dropped. Longer catches
+      more of the slide but makes the cursor lag. 0 turns this off. This is
+      the default of the runtime gesture setting.
+
+config INPUT_IQS9151_CURSOR_NARROW_PERCENT
+    int "Cursor speed across the pad's narrow side (percent)"
+    range 50 300
+    default 100
+    help
+      One-finger cursor movement across the narrow side of the pad (X on a
+      tall pad, Y on a wide one, after rotation) is multiplied by this
+      percent, its inertia too. With X and Y at the same units per
+      millimetre the cursor moves alike both ways; the narrow side leaves
+      less room to move, so a higher value can make up for it. Edge gestures
+      are not affected. This is the default of the runtime gesture setting.
 
 config INPUT_IQS9151_CURSOR_INERTIA_ENABLE
     bool "IQS9151 cursor inertia enable"
@@ -289,6 +599,16 @@ config INPUT_IQS9151_2F_PINCH_ENABLE
     default y
     help
       Enable driver-side two-finger pinch detection.
+
+config INPUT_IQS9151_2F_PINCH_ACTION
+    bool "Two-finger pinch runs the edge processor's pinch action"
+    depends on INPUT_IQS9151_2F_PINCH_ENABLE
+    help
+      Hold IQS9151_EDGE_KEY_PINCH during a pinch and report the change in
+      the fingers' distance as REL_Y (negative while spreading), so the
+      edge processor runs the action of IQS9151_EDGE_ZONE_PINCH (for
+      example zoom shortcuts per step). Without this, a pinch holds
+      INPUT_BTN_7 and reports REL_WHEEL.
 
 config INPUT_IQS9151_2F_PINCH_START_DISTANCE
     int "IQS9151 two-finger pinch start threshold"

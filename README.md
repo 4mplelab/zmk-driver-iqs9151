@@ -18,11 +18,33 @@
 - ZMKのキーマップ連携（レイヤーごとに動作の割り当て可能）
 - カーソルやスクロールの速度をリアルタイムに調整可能（電源OFFで設定が消えない）
 
+## 4mple Lab のフォークで追加した機能
+
+このリポジトリ（4mplelab/zmk-driver-iqs9151）は ShiniNet 氏のドライバのフォークです。次の機能を追加しています。
+どれも既定は OFF で、Kconfig と `zmk,input-processor-iqs9151-edge` で有効にします。
+
+| 機能 | 内容 | 主な設定 |
+| --- | --- | --- |
+| 🖐️ 端の操作 | 端から触れて端に沿って滑らせると、端ごとのキー（`IQS9151_EDGE_KEY_*`）を押し、動きを REL_X / REL_Y で送ります | `CONFIG_INPUT_IQS9151_EDGE_GESTURES` |
+| ↘️ 端から内側へのスワイプ | 端から内側へ一定の距離（既定 300）動かすと、指を離す前に1回だけ、その端の `swipe-bindings` を実行します | `CONFIG_INPUT_IQS9151_EDGE_<端>_SWIPE`、`CONFIG_INPUT_IQS9151_EDGE_SWIPE_DISTANCE` |
+| 🔄 円を描いてスクロール | 1本指で円を描くとカーソルが止まり、回した角度（時計回りが正）でスクロールします。動作は `IQS9151_EDGE_ZONE_CIRCLE` に割り当てられます | `CONFIG_INPUT_IQS9151_CIRCLE_SCROLL`、`_START_DEG`（既定 300）、`_ROUNDNESS`（既定 40）、`_MAX_MS`（既定 1000） |
+| 🤏 ピンチの動作 | ピンチを、ホイール（従来）か、`IQS9151_EDGE_ZONE_PINCH` の動作（例：段階ごとのズームのショートカット）にできます | `CONFIG_INPUT_IQS9151_2F_PINCH_ACTION` |
+| 👆 タッチ感度 | タッチの判定のしきい値と ATI の目標値を、実行中に変えられます。指の信号の強さも読めます | `zmk/iqs9151_touch.h` |
+| ⚙️ 実行中の設定変更 | ジェスチャーの ON/OFF、端の範囲、円・ピンチの設定などを、FW を書き換えずに変えられます | [zmk-feature-iqs9151-settings](https://github.com/4mplelab/zmk-feature-iqs9151-settings) |
+| 📈 端操作ビューア | 触れ方のログから、回転量や内側への速さを表示し、しきい値を決めるのに使います | [端操作ビューアの使い方](documents/edge-gesture-viewer.md) |
+
+円のスクロールは、ふだんのカーソル操作と区別するため、決まった時間内に、丸く回したときだけ始まります。
+実機で測った値では、ふだんのカーソル操作の回転は最大 217 度、スクロールのために描いた円は最小 362 度でした。
+
+各設定の詳細は [Kconfig Reference](documents/iqs9151_kconfig_reference.md) と [Behavior / Input Processor Reference](documents/behavior_input_processor_reference.md) を参照してください。
+
 
 ## クイックスタート
 
 ここでは最小構成での導入手順を示します。  
 前提となるZMKの基本構成・ビルド手順は本ドキュメントでは取り扱いません。
+
+異なる電極構成のPCBでは [`rx-channels` / `tx-channels` の設定方法](documents/electrode-mapping.md) を参照してください。両プロパティを省略した場合のみ、元の専用基板の設定を使用します。
 
 ### 1. `west.yml` にモジュールを追加
 
@@ -82,6 +104,8 @@ CONFIG_INPUT_IQS9151=y
 };
 ```
 必要に応じてトラックパッドの速度調整や仮想キー連携を行う場合は、Behavior / Input Processor を追加してください（[Behavior / Input Processor Reference](https://github.com/ShiniNet/zmk-driver-iqs9151/blob/main/documents/behavior_input_processor_reference.md)参照）。
+
+端操作の座標を確認する場合は、[端操作ビューアの使い方](documents/edge-gesture-viewer.md)を参照してください。
 
 ### 4. 物理配線
 

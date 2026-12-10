@@ -1,0 +1,25 @@
+/* LisM 4Rx x 7Tx PCB electrode order (trackpad.kicad_pcb).
+ * Choose the I2C bus and DR GPIO for the host board before using this file.
+ * The &i2c0 / &gpio0 0 values below are illustrative only.
+ */
+#include <zephyr/dt-bindings/gpio/gpio.h>
+
+&i2c0 {
+    status = "okay";
+
+    iqs9151: iqs9151@56 {
+        compatible = "azoteq,iqs9151";
+        reg = <0x56>;
+        irq-gpios = <&gpio0 0 GPIO_ACTIVE_LOW>;
+        rx-channels = <3 0 11 12>;
+        tx-channels = <7 6 5 2 45 42 36>;
+    };
+};
+
+/ {
+    trackpad_listener {
+        compatible = "zmk,input-listener";
+        device = <&iqs9151>;
+        status = "okay";
+    };
+};

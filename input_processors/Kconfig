@@ -23,6 +23,15 @@ config ZMK_INPUT_PROCESSOR_DYNAMIC_SCALER_MIN_SCALE_X10
     help
       Minimum scale for the dynamic scaler, stored as value * 10.
 
+config ZMK_INPUT_PROCESSOR_DYNAMIC_SCALER_SPLIT_XY_GROUPS
+    int "Extra cursor groups for split halves"
+    range 0 4
+    default 1
+    help
+      Cursor groups besides ZDS_XY, used as ZDS_XY_1, ZDS_XY_2, ... so each
+      split half's trackpad listener can have its own speed. ZDS_XY in a
+      zip-dynamic-scale binding changes all of them together.
+
 config ZMK_INPUT_PROCESSOR_DYNAMIC_SCALER_MAX_SCALE_X10
     int "Maximum dynamic scale (x10)"
     range 2 50
@@ -39,3 +48,21 @@ menuconfig ZMK_INPUT_PROCESSOR_BEHAVIORS_CONSUME
       Invoke behaviors for matched events, then neutralize the event so it
       does not generate mouse button output. This avoids relying on STOP
       being honored in layer overrides.
+
+menuconfig ZMK_INPUT_PROCESSOR_IQS9151_EDGE
+    bool "IQS9151 edge gesture input processor"
+    default y
+    depends on DT_HAS_ZMK_INPUT_PROCESSOR_IQS9151_EDGE_ENABLED
+    help
+      Turn IQS9151 edge gestures into scrolling or behaviors on the central.
+
+if ZMK_INPUT_PROCESSOR_IQS9151_EDGE
+
+config ZMK_INPUT_PROCESSOR_IQS9151_EDGE_SOURCES
+    int "Split sources with edge actions"
+    range 1 5
+    default 2
+    help
+      The central plus the peripherals whose trackpads have edge actions.
+
+endif

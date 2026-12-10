@@ -20,6 +20,7 @@
 | - | - | - |
 |`behaviors-consume`|`zmk,input-processor-behaviors-consume`|一致した入力イベントで Behavior を呼び出し、その入力イベント自体は無効化する|
 |`dynamic-scaler`|`zmk,input-processor-dynamic-scaler`|`REL` 系イベントへ保持中のスケール倍率を適用する|
+|`iqs9151-edge`|`zmk,input-processor-iqs9151-edge`|辺ジェスチャー（辺キー押下中の移動）をスクロールや Behavior に変換する|
 
 ## 2. 全体像
 
@@ -96,9 +97,14 @@ bindings = <&tp_to_pos 52>;
 
 |定数|意味|
 | - | - |
-|`ZDS_XY`|カーソル移動用グループ|
+|`ZDS_XY`|カーソル移動用グループ。増減・リセット・指定値は`ZDS_XY_1`以降のカーソル用グループにも同時に効く|
 |`ZDS_SC`|スクロール用グループ|
-|`ZDS_ALL`|両方同時|
+|`ZDS_ALL`|カーソル用の全グループとスクロール|
+|`ZDS_XY_1`〜`ZDS_XY_4`|split の各半分用のカーソルグループ。個別に変える場合だけ指定する|
+
+`ZDS_XY_1` 以降は `CONFIG_ZMK_INPUT_PROCESSOR_DYNAMIC_SCALER_SPLIT_XY_GROUPS`（既定1、最大4）の数だけ有効です。listener ごとに `scale-group` を分ければ、左右のパッドで別々の速度にできます。
+
+`ZDS_XY` の増減では、`ZDS_XY` を1段階変え、他のカーソルグループは同じ比率で追従します（例: `ZDS_XY` が1.0→1.1のとき、1.4のグループは1.5）。値は0.1刻みに丸め、最小・最大で止まります。
 
 ### 操作定数
 
@@ -348,3 +354,71 @@ zip_dynamic_scroll_scaler: zip_dynamic_scroll_scaler {
 - `behaviors-consume` は「ボタンを直接マウスイベントとして出す」用途ではなく、「Behavior に流し直す」用途向けです。
 - `input-processors` の並び順は処理順になります。`behaviors-consume` とスケーラ系を混在させる場合は、どのイベントをどの段階で加工したいかを意識して並べてください。
 - `zip_xy_scaler` / `zip_scroll_scaler` は ZMK 標準側の processor 参照であり、このリポジトリで追加しているものではありません。
+
+
+## 辺ジェスチャーの変換（`zmk,input-processor-iqs9151-edge`）
+
+ドライバーは `CONFIG_INPUT_IQS9151_EDGE_GESTURES=y` のとき、辺に沿ったスライドを認識すると辺キー（`IQS9151_EDGE_KEY_*`）を押し、移動は `REL_X`/`REL_Y` のまま送ります。この Input Processor は central のトラックパッド listener に置き、辺キーが押されている間の移動を割り当てた操作に変換します。
+
+- 実装: `input_processors/input_processor_iqs9151_edge.c`
+- Binding: `dts/bindings/input_processors/zmk,input-processor-iqs9151-edge.yaml`
+- Kconfig: `CONFIG_ZMK_INPUT_PROCESSOR_IQS9151_EDGE`（DT にノードがあれば有効）、`CONFIG_ZMK_INPUT_PROCESSOR_IQS9151_EDGE_SOURCES`（既定2）
+- 実行時の変更: `zmk/iqs9151_edge_action.h` の `iqs9151_edge_action_set()`
+
+|操作（`action`）|動き|
+| - | - |
+|`IQS9151_EDGE_ACTION_SCROLL_V` / `SCROLL_H`|辺に沿った移動 `amount` ごとにホイール1段|
+|`IQS9151_EDGE_ACTION_STEP`|移動 `amount` ごとに Binding を1回（上/右へは1つ目、下/左へは2つ目）|
+|`IQS9151_EDGE_ACTION_ONCE`|1回の接触につき、最初の方向の Binding を1回|
+
+Binding（STEP / ONCE）は入力スレッドでは実行せず、システムのワークキューで押して離します。入力スレッドはスタックが小さく、キー入力はすべての keycode リスナーを通るためです（LisM Pro で 1024 バイトの入力スレッドがあふれた）。
+
+辺を横切る方向の移動は捨てます。どの listener でもマウスボタンが押されている間は辺キーを無視し、移動は通常のカーソル移動になります（左右のパッドをまたいだドラッグ）。ジェスチャー中にボタンが押されたら、残りの移動もカーソル移動になります。
+
+**内側へのスワイプ:** ドライバーで辺のスワイプをオンにすると（`CONFIG_INPUT_IQS9151_EDGE_<辺>_SWIPE=y`、または実行時の `iqs9151_edge_config_set()` で `zones[].swipe`）、その辺から触れ始めて内側へ `CONFIG_INPUT_IQS9151_EDGE_SWIPE_DISTANCE`（既定300座標）動いたときに、スワイプキー（`IQS9151_EDGE_KEY_SWIPE_*`）を1回押して離します。指を離さなくても送り、1回の接触で1回だけです。この Input Processor は、その辺の子ノードの `swipe-bindings` を1回実行します（`action` が `NONE` の辺でも使えます）。スワイプをオンにした辺では、内側への動きはすべてスワイプとして扱うので、その辺からカーソル操作は始まりません。辺に沿った動きは、その辺のスライドがオンなら今までどおり辺の操作、オフならカーソル移動です。マウスボタンが押されている間はスワイプも無視します。
+
+**円スクロール:** ドライバーで `CONFIG_INPUT_IQS9151_CIRCLE_SCROLL=y` にすると、1本指で円を描いている間（同じ向きに `CIRCLE_START_DEG` 回った後）、ドライバーは円キー（`IQS9151_EDGE_KEY_CIRCLE`）を押したまま回転を `REL_Y`（度、時計回りが＋）で送ります。この Input Processor は `edge = <IQS9151_EDGE_ZONE_CIRCLE>` の子ノードの操作を、左右の辺を下へなぞったのと同じように実行します。`amount` は1段あたりの角度（例: 30）で、時計回りが下（STEP なら2つ目の Binding）です。
+
+**ピンチ:** ドライバーの `pinch_mode` が `IQS9151_PINCH_MODE_ACTION`（`CONFIG_INPUT_IQS9151_2F_PINCH_ACTION=y` または実行時の設定）のとき、ピンチ中はピンチキー（`IQS9151_EDGE_KEY_PINCH`）を押したまま、指の間隔の変化を `REL_Y` で送ります。この Input Processor は `edge = <IQS9151_EDGE_ZONE_PINCH>` の子ノードの操作を、左右の辺をなぞったのと同じように実行します。広げると上（STEP なら1つ目の Binding）、狭めると下です。`amount` は1段あたりの間隔の変化（座標）です。
+
+スクロールの子ノードに `inertia;` を付けると、指を離した後も2本指スクロールと同じ慣性で減速しながらスクロールを続けます（`CONFIG_INPUT_IQS9151_SCROLL_INERTIA_*` の値を使い、central にドライバーがない場合はその既定値）。同じパッドに再び触れるか、マウスボタンが押されると止まります。減速の速さは全部の辺で共通で、実行時に `iqs9151_edge_inertia_decay_set()`（10msごとの速度の倍率×1000、500〜999）で変更できます。慣性のスクロールはそのパッドの入力デバイスから送り直すので、listener の後段の processor も通常のスクロールと同じく通ります。
+
+```dts
+#include <dt-bindings/zmk/iqs9151_edge.h>
+
+/ {
+    central_edges: central_edges {
+        compatible = "zmk,input-processor-iqs9151-edge";
+        #input-processor-cells = <0>;
+        source = <0>;   /* 0: central, N: peripheral N */
+
+        right {
+            edge = <IQS9151_EDGE_ZONE_RIGHT>;
+            action = <IQS9151_EDGE_ACTION_SCROLL_V>;
+            amount = <60>;
+            inertia;
+        };
+
+        left {
+            edge = <IQS9151_EDGE_ZONE_LEFT>;
+            action = <IQS9151_EDGE_ACTION_STEP>;
+            bindings = <&kp C_VOL_UP>, <&kp C_VOL_DN>;
+            amount = <120>;
+        };
+
+        circle {
+            edge = <IQS9151_EDGE_ZONE_CIRCLE>;
+            action = <IQS9151_EDGE_ACTION_SCROLL_V>;
+            amount = <30>;   /* 30度ごとに1段 */
+        };
+
+        top {
+            edge = <IQS9151_EDGE_ZONE_TOP>;
+            action = <IQS9151_EDGE_ACTION_NONE>;
+            swipe-bindings = <&kp LG(TAB)>;   /* 上辺から下へスワイプ */
+        };
+    };
+};
+
+&trackpad_local_listener { input-processors = <&central_edges>; };
+```

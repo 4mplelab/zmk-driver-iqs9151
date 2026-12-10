@@ -14,9 +14,9 @@ static int behavior_zip_dynamic_scale_set_binding_pressed(struct zmk_behavior_bi
     uint8_t group = (uint8_t)binding->param1;
     uint16_t value = (uint16_t)binding->param2;
 
-    if (group == ZDS_ALL) {
-        ret = zmk_zip_dynamic_scaler_set_scale_x10(ZDS_XY, value);
-        if (ret >= 0) {
+    if (group == ZDS_XY || group == ZDS_ALL) {
+        ret = zmk_zip_dynamic_scaler_set_xy(value);
+        if (ret >= 0 && group == ZDS_ALL) {
             ret = zmk_zip_dynamic_scaler_set_scale_x10(ZDS_SC, value);
         }
     } else {

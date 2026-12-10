@@ -1,5 +1,4 @@
-description: |
-  Azoteq IQS9151 driver placeholder.
+description: Azoteq IQS9151 trackpad
 
 compatible: "azoteq,iqs9151"
 
@@ -10,3 +9,36 @@ properties:
     type: phandle-array
     required: true
     description: Interrupt GPIO for IQS9151 driver.
+
+  rx-channels:
+    type: array
+    description: |
+      IQS9151 internal Rx channel numbers in electrode scan order (columns
+      before coordinate rotation).
+      Specify together with tx-channels. When both are absent, the original PCB
+      configuration is used.
+
+  tx-channels:
+    type: array
+    description: |
+      IQS9151 internal Tx channel numbers in electrode scan order (rows
+      before coordinate rotation).
+      Specify together with rx-channels. These are not QFN pin numbers.
+
+  alp-rx-channels:
+    type: array
+    description: |
+      Optional subset of rx-channels to sense in alternate low-power mode.
+      Defaults to every mapped Rx electrode.
+
+  alp-tx-channels:
+    type: array
+    description: |
+      Optional subset of tx-channels for alternate low-power active shielding.
+      Defaults to every mapped Tx electrode.
+
+  disabled-channels:
+    type: array
+    description: |
+      Optional missing intersections in the mapped rectangle. Each index is
+      tx-row * number-of-Rx + rx-column. Defaults to no disabled channels.
