@@ -38,6 +38,7 @@ typedef void (*iqs9151_test_event_hook_t)(const struct iqs9151_test_event *event
                                           void *user_data);
 
 #ifdef CONFIG_INPUT_IQS9151_TEST
+void iqs9151_test_apply_event_mode(uint8_t config_settings[2]);
 size_t iqs9151_test_context_size(void);
 void iqs9151_test_context_init(void *ctx, const struct device *dev);
 void iqs9151_test_cancel_pending_work(void *ctx);

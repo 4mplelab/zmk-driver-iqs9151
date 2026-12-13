@@ -10,6 +10,11 @@ menuconfig INPUT_IQS9151
 
 if INPUT_IQS9151
 
+config INPUT_IQS9151_REPORT_TOUCH
+    bool "Report trackpad contact as INPUT_BTN_TOUCH"
+    help
+      Press on first contact and release when the last finger lifts.
+
 config INPUT_IQS9151_LOG_LEVEL
     int "IQS9151 log level"
     range 0 4

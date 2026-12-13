@@ -1,8 +1,11 @@
+common:
+  tags:
+    - iqs9151
+    - input
+  platform_allow:
+    - native_sim
+    - native_sim_64
 tests:
-  iqs9151.work_cb:
-    tags:
-      - iqs9151
-      - input
-    platform_allow:
-      - native_sim
-      - native_sim_64
+  iqs9151.work_cb: {}
+  iqs9151.work_cb.no_touch:
+    extra_args: TEST_REPORT_TOUCH=OFF

@@ -33,7 +33,7 @@
   - `THREE_FINGER_*_LEAD_MAX_MS = 120`
   - `THREE_FINGER_RELEASE_PENDING_MAX_MS = 150`
 
-## ケース一覧（42件）
+## ケース一覧
 
 |No.|テスト名|主な確認点|
 | - | - | - |
@@ -79,8 +79,8 @@
 |40|`test_three_finger_swipe_right_emits_btn3_click`|3F右スワイプで BTN3 click|
 |41|`test_three_finger_swipe_continuous_touch_emits_once`|3F連続接触中のスワイプが1ショットのみ|
 |42|`test_three_finger_swipe_left_continuous_touch_emits_once`|3F左スワイプでも連続接触中は1ショットのみ|
-
-注: テスト総数は `42` 件です（2026-04-09 時点）。
+|43|`test_touch_tracks_first_and_last_finger`|最初の接触と最後の指の離脱で `BTN_TOUCH` の押下/解放、`SHOW_RESET` 時の解放と再接触、無効時は出力なし|
+|44|`test_event_mode_preserves_settings_and_enables_touch_if_requested`|既存の設定を保ち、タッチ出力が有効なときだけ `TP_TOUCH_EVENT_EN` をセット|
 
 ## 補足
 
@@ -98,5 +98,13 @@
 ```bash
 cd zmk
 west build -p -b native_sim_64 ../ShiniNet/zmk-driver-iqs9151/tests/iqs9151_work_cb -d ../artifacts/iqs9151_work_cb_test
+west build -d ../artifacts/iqs9151_work_cb_test -t run
+```
+
+タッチ出力を無効にして検証する場合は、ビルドコマンドの末尾に `-- -DTEST_REPORT_TOUCH=OFF` を追加します。
+
+```bash
+cd zmk
+west build -p -b native_sim_64 ../ShiniNet/zmk-driver-iqs9151/tests/iqs9151_work_cb -d ../artifacts/iqs9151_work_cb_test -- -DTEST_REPORT_TOUCH=OFF
 west build -d ../artifacts/iqs9151_work_cb_test -t run
 ```
