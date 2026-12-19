@@ -2223,7 +2223,13 @@ static void iqs9151_process_frame(struct iqs9151_data *data,
 
     iqs9151_two_finger_result_reset(&two_result);
 
-    if (iqs9151_handle_show_reset(data, frame)) {
+    const bool reset = iqs9151_handle_show_reset(data, frame);
+    const bool touching = !reset && frame->finger_count > 0U;
+    if (IS_ENABLED(CONFIG_INPUT_IQS9151_REPORT_TOUCH) &&
+        touching != (prev_frame.finger_count > 0U)) {
+        iqs9151_report_key_event(dev, INPUT_BTN_TOUCH, touching, true, K_FOREVER);
+    }
+    if (reset) {
         return;
     }
 
@@ -2410,6 +2416,15 @@ static int iqs9151_sw_reset(const struct device *dev) {
     return ret;
 }
 
+static void iqs9151_apply_event_mode(uint8_t config_settings[2]) {
+    uint16_t settings = sys_get_le16(config_settings);
+    settings |= IQS9151_CFG_EVENT_MODE;
+    if (IS_ENABLED(CONFIG_INPUT_IQS9151_REPORT_TOUCH)) {
+        settings |= IQS9151_CFG_TP_TOUCH_EVENT_EN;
+    }
+    sys_put_le16(settings, config_settings);
+}
+
 static int iqs9151_set_event_mode(const struct device *dev) {
     const struct iqs9151_config *cfg = dev->config;
     uint8_t config_settings[2];
@@ -2419,10 +2434,7 @@ static int iqs9151_set_event_mode(const struct device *dev) {
         return ret;
     }
 
-    uint16_t settings = sys_get_le16(config_settings);
-    settings |= IQS9151_CFG_EVENT_MODE;
-    sys_put_le16(settings, config_settings);
-
+    iqs9151_apply_event_mode(config_settings);
     iqs9151_wait_for_ready(dev, 500);
 
     return iqs9151_i2c_write(cfg, IQS9151_ADDR_CONFIG_SETTINGS, config_settings, sizeof(config_settings));
@@ -2680,6 +2692,10 @@ static int iqs9151_init(const struct device *dev) {
 }
 
 #ifdef CONFIG_INPUT_IQS9151_TEST
+void iqs9151_test_apply_event_mode(uint8_t config_settings[2]) {
+    iqs9151_apply_event_mode(config_settings);
+}
+
 size_t iqs9151_test_context_size(void) {
     return sizeof(struct iqs9151_data);
 }

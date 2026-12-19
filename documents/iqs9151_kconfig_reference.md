@@ -7,8 +7,13 @@
 |Symbol|Type|Default|役割|
 | - | - | - | - |
 |`CONFIG_INPUT_IQS9151`|bool|`y`|IQS9151ドライバ有効化|
+|`CONFIG_INPUT_IQS9151_REPORT_TOUCH`|bool|`n`|最初の指が触れたときに `INPUT_BTN_TOUCH` の押下、最後の指が離れたときに解放を出力|
 |`CONFIG_INPUT_IQS9151_LOG_LEVEL`|int|`INPUT_LOG_LEVEL` (LOG有効時), それ以外 `0`|ドライバログレベル|
 |`CONFIG_INPUT_IQS9151_INIT_PRIORITY`|int|`80`|ドライバ初期化優先度|
+
+> [!CAUTION]
+> [ZMK v0.4](https://github.com/zmkfirmware/zmk/blob/603bc3c75759ae59ead26d7e772f91157833a2e8/app/src/pointing/input_listener.c#L126-L150) では、標準の入力リスナーが `INPUT_BTN_TOUCH` を左クリックとして扱います。
+> `CONFIG_INPUT_IQS9151_REPORT_TOUCH=y` でタッチをレイヤー切り替えなどに使う場合は、入力プロセッサで `INPUT_BTN_TOUCH` を消費するか、標準の入力リスナーが無視するコードに変換してください。標準の処理にそのまま渡すと、指が触れている間は左クリックを押し続けた状態になります。
 
 ## 2. Rotation
 

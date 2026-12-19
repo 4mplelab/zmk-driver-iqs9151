@@ -12,6 +12,8 @@
 struct event_log {
     struct iqs9151_test_event events[IQS9151_TEST_MAX_EVENTS];
     size_t count;
+    size_t touch_count;
+    bool touching;
 };
 
 struct iqs9151_work_cb_fixture {
@@ -33,6 +35,14 @@ int input_report(const struct device *dev,
 
 static void record_event(const struct iqs9151_test_event *event, void *user_data) {
     struct event_log *log = (struct event_log *)user_data;
+
+    if (event->type == IQS9151_TEST_EVENT_KEY && event->code == INPUT_BTN_TOUCH) {
+        zassert_true(event->sync);
+        zassert_not_equal(log->touching, event->value);
+        log->touching = event->value;
+        log->touch_count++;
+        return;
+    }
 
     if (log->count >= IQS9151_TEST_MAX_EVENTS) {
         return;
@@ -82,6 +92,34 @@ static void iqs9151_work_cb_before(void *fixture_ptr) {
     iqs9151_test_cancel_pending_work(fixture->ctx);
     iqs9151_test_context_init(fixture->ctx, NULL);
     iqs9151_test_set_event_hook(record_event, &fixture->log);
+}
+
+ZTEST(iqs9151_work_cb, test_event_mode_preserves_settings_and_enables_touch_if_requested) {
+    uint8_t settings[] = {0x0e, 0x06};
+    iqs9151_test_apply_event_mode(settings);
+    zassert_equal(settings[0], 0x0e);
+    zassert_equal(settings[1], IS_ENABLED(CONFIG_INPUT_IQS9151_REPORT_TOUCH) ? 0x27 : 0x07);
+}
+
+ZTEST_F(iqs9151_work_cb, test_touch_tracks_first_and_last_finger) {
+    const bool enabled = IS_ENABLED(CONFIG_INPUT_IQS9151_REPORT_TOUCH);
+    const uint8_t counts[] = {0, 1, 1, 2, 3, 1, 0, 0, 2};
+    for (size_t i = 0; i < ARRAY_SIZE(counts); i++) {
+        struct iqs9151_test_frame frame = {.finger_count = counts[i]};
+        iqs9151_test_process_frame(fixture->ctx, &frame, i * 500);
+        zassert_equal(fixture->log.touching, enabled && counts[i] > 0);
+    }
+    zassert_equal(fixture->log.touch_count, enabled ? 3 : 0);
+
+    struct iqs9151_test_frame reset = {.info_flags = IQS9151_INFO_SHOW_RESET, .finger_count = 2};
+    iqs9151_test_process_frame(fixture->ctx, &reset, 4500);
+    zassert_false(fixture->log.touching);
+    zassert_equal(fixture->log.touch_count, enabled ? 4 : 0);
+
+    const struct iqs9151_test_frame contact = {.finger_count = 2};
+    iqs9151_test_process_frame(fixture->ctx, &contact, 5000);
+    zassert_equal(fixture->log.touching, enabled);
+    zassert_equal(fixture->log.touch_count, enabled ? 5 : 0);
 }
 
 ZTEST_F(iqs9151_work_cb, test_show_reset_releases_pinch_and_clears_state) {
